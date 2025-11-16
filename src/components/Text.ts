@@ -17,6 +17,7 @@ export interface TextOptions {
     width?: number;
     color?: number;
     font?: BitmapFont;
+    wordWrap?: boolean;
 }
 
 export class Text {
@@ -30,6 +31,7 @@ export class Text {
     private _height!: number;
     private _fontSize: number;
     private _lastLineWidth: number;
+    private wordWrap: boolean;
     private material: ShaderMaterial;
 
     private _text: string;
@@ -42,6 +44,7 @@ export class Text {
         this._color = options?.color ?? 0xffffff;
         this.vColor = Utils.intToRGBf(this._color);
         this._fontSize = options?.fontSize ?? 12;
+        this.wordWrap = options?.wordWrap ?? false;
         this._lastLineWidth = 0;
         this.font = options?.font ?? Text.defaultFont;
         if (!this.font) throw new Error("Text instancied with no font");
@@ -60,6 +63,7 @@ export class Text {
 
         const charCount = text.replace(/\n/g, '').length;
         this._mesh = new InstancedMesh(this.getGeometry(charCount), this.material, charCount);
+        this._mesh.frustumCulled = false;
         this.refresh();
     }
 
@@ -72,13 +76,27 @@ export class Text {
         const uvScales = this._mesh.geometry.getAttribute("instanceUvScale") as InstancedBufferAttribute;
         const colors = this._mesh.geometry.getAttribute("instanceColor") as InstancedBufferAttribute;
 
+        const calculateWordWidth = (word: string): number => {
+            let width = 0;
+            for (const char of word) {
+                const glyph = this.font.descriptor.chars[char.charCodeAt(0)]
+                    ?? this.font.descriptor.chars['?'.charCodeAt(0)]
+                width += glyph.width;
+            }
+            return width;
+        }
+
+        let words = this._text.split(/(\s+)/);
+        let wordIndex = 0;
+
         let cursorX = 0;
         let cursorY = 0;
         let lineWidthMax = 0;
         let currentLineWidth = 0;
-        let i = 0;
-        for (const char of this._text) {
-            const glyph = this.font.descriptor.chars[char.charCodeAt(0)] 
+        let currentCharCount = 0;
+        for (let i = 0; i < this._text.length; i++) {
+            const char = this._text.charAt(i);
+            const glyph = this.font.descriptor.chars[char.charCodeAt(0)]
                 ?? this.font.descriptor.chars['?'.charCodeAt(0)];
             const glyphWidthLocal = this._fontSize * glyph.width / glyph.height;
 
@@ -93,31 +111,46 @@ export class Text {
                 if (char === '\n') continue;
             }
 
+            // Handle spaces: decide if next word fits
+            // if (char === ' ' && this.wordWrap) {
+            //     wordIndex++;
+            //     const nextWord = words[wordIndex];
+            //     const nextWordWidth = calculateWordWidth(nextWord) * this._fontSize / glyph.height;
+
+            //     if (this.limitedWidth && currentLineWidth + nextWordWidth > this._width) {
+            //         cursorX = 0;
+            //         cursorY++;
+            //         this._height += this._fontSize;
+            //         currentLineWidth = 0;
+            //         continue;
+            //     }
+            // }
+
             // UVs
-            uvOffsets.setXY(i,
+            uvOffsets.setXY(currentCharCount,
                 glyph.x / this.font.descriptor.textureWidth,
                 1.0 - (glyph.y + glyph.height) / this.font.descriptor.textureHeight
             );
-            uvScales.setXY(i,
+            uvScales.setXY(currentCharCount,
                 glyph.width / this.font.descriptor.textureWidth,
                 glyph.height / this.font.descriptor.textureHeight
             );
 
             // Positions
-            offsets.setXY(i,
+            offsets.setXY(currentCharCount,
                 cursorX * glyph.width / glyph.height,
                 cursorY
             );
-            scales.setXY(i,
+            scales.setXY(currentCharCount,
                 glyph.width / glyph.height,
                 1
             );
 
             // Colors
-            colors.setXYZW(i, this.vColor.r, this.vColor.g, this.vColor.b, 1.0);
+            colors.setXYZW(currentCharCount, this.vColor.r, this.vColor.g, this.vColor.b, 1.0);
 
             cursorX++;
-            i++;
+            currentCharCount++;
             currentLineWidth += glyphWidthLocal;
         }
         if (!this.limitedWidth) this._width = lineWidthMax;

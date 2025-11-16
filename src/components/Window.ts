@@ -43,9 +43,9 @@ export class Window {
         const mesh = new Mesh(geometry, material);
         mesh.scale.set(instance._width, instance._width, 1);
 
-        if (options.src) instance.setSrc(options.src);
-
         instance._mesh = mesh;
+
+        if (options.src) await instance.setSrc(options.src);
 
         return instance;
     }
@@ -67,6 +67,7 @@ export class Window {
         this._src = value;
     }
 
+    get width() { return this._width; }
     set width(value: number) {
         this._width = value;
         this._height = value;
@@ -74,6 +75,7 @@ export class Window {
         this._mesh.scale.set(this._width, this._height, 1);
     }
 
+    get height() { return this._height; }
     set height(value: number) {
         this._height = value;
         this._width = value;
