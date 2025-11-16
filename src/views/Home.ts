@@ -5,7 +5,7 @@
  * Distributed under terms of the MIT license.
  */
 
-import { Color, Raycaster, Vector3, BoxHelper } from "three";
+import { Color, Raycaster, Vector3 } from "three";
 import { View } from "./View";
 import { Text } from "../components/Text";
 import { Window } from "../components/Window";
@@ -95,7 +95,7 @@ export default class Home extends View {
         document.body.style.cursor = "default";
     }
 
-    tick(dt: number) {
+    tick(_dt: number) {
     }
 
     updateLayout(width: number, height: number) {

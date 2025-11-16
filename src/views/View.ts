@@ -5,15 +5,25 @@
  * Distributed under terms of the MIT license.
  */
 
-import { Raycaster, Scene } from "three";
+import { Object3D, Raycaster, Scene } from "three";
 
 export type ViewState = "idle" | "loading" | "complete"
 
 export abstract class View {
     protected margin: { right: number, top: number, left: number, bottom: number};
 
-    private width!: number;
-    private height!: number;
+    protected world: Object3D;
+
+    private _width!: number;
+    protected get lastWidth() {
+        if (this._state === 'idle') throw Error("View has not size yet!");
+        return this._width;
+    }
+    protected get lastHeight() {
+        if (this._state === 'idle') throw Error("View has not size yet!");
+        return this._height;
+    }
+    private _height!: number;
     private layoutDirty: boolean;
     
     private _state: ViewState;
@@ -25,8 +35,10 @@ export abstract class View {
     constructor() {
         this._state = "idle";
         this.margin = { left: 0, right: 0, top: 0, bottom: 0 };
+        this.world = new Object3D();
         this._scene = new Scene();
-        this.layoutDirty = true;
+        this._scene.add(this.world);
+        this.layoutDirty = false;
     }
 
     async init(): Promise<void> {
@@ -38,8 +50,8 @@ export abstract class View {
     }
 
     resize(width: number, height: number): void {
-        this.width = width;
-        this.height = height;
+        this._width = width;
+        this._height = height;
         this.updateLayout(width, height);
     }
 
@@ -47,7 +59,7 @@ export abstract class View {
         this.tick(dt);
 
         if (this.layoutDirty) {
-            this.updateLayout(this.width, this.height);
+            this.updateLayout(this._width, this._height);
             this.layoutDirty = false;
         }
     }
@@ -64,4 +76,5 @@ export abstract class View {
 
     onMouseClick?(raycaster: Raycaster): void;
     onMouseMove?(raycaster: Raycaster): void;
+    onScroll?(dx: number, dy: number): void;
 }  

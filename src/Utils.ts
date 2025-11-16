@@ -20,6 +20,10 @@ export class Utils {
     }
 
     static getAssetUrl(path: string): string {
+        if (path.startsWith("http://") || path.startsWith("https://")) {
+            return path;
+        }
+
         const isLocal = import.meta.env.VITE_LOCAL_ASSET === "true";
 
         if (isLocal) {
@@ -33,6 +37,7 @@ export class Utils {
     }
 
     static truncateText(text: string, maxLength: number): string {
+        if (maxLength < 0) return "";
         if (text.length <= maxLength) return text;
         if (maxLength <= 3) return '.'.repeat(maxLength); // edge case
         return text.slice(0, maxLength - 3) + '...';
@@ -52,6 +57,6 @@ export class Utils {
     }
 
     static map(x: number, inMin: number, inMax: number, outMin: number, outMax: number): number {
-    return outMin + (x - inMin) * (outMax - outMin) / (inMax - inMin);
-}
+        return outMin + (x - inMin) * (outMax - outMin) / (inMax - inMin);
+    }
 }  

@@ -58,7 +58,7 @@ const onInit = (): void => {
     document.getElementById("app")!.appendChild(renderer.domElement);
 
     composer.addPass(renderPass);
-    composer.addPass(bloomPass);
+    // composer.addPass(bloomPass);
     composer.addPass(postShaderPass);
 
     camera.position.set(0, 0, camera.far / 2);
@@ -113,11 +113,49 @@ renderer.setAnimationLoop((time: number): void => {
 window.addEventListener("popstate", () => Router.handleRoute(location.pathname));
 
 window.addEventListener("resize", onResize, false);
-window.addEventListener('wheel', e => e.preventDefault(), { passive: false });
-window.addEventListener('touch', e => e.preventDefault(), { passive: false });
+let lastTouchX: number | null = null;
+let lastTouchY: number | null = null;
+
+// Wheel scrolling
+window.addEventListener('wheel', (e) => {
+    e.preventDefault(); // stop default scrolling
+    const dx = e.deltaX;
+    const dy = e.deltaY;
+
+    currentView?.onScroll?.(dx, dy);
+}, { passive: false });
+
+// Touch scrolling
+window.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    if (e.touches.length === 1) {
+        lastTouchX = e.touches[0].clientX;
+        lastTouchY = e.touches[0].clientY;
+    }
+}, { passive: false });
 
 window.addEventListener('touchmove', (e) => {
     e.preventDefault();
+    if (e.touches.length === 1 && lastTouchX !== null && lastTouchY !== null) {
+        const touch = e.touches[0];
+        const dx = lastTouchX - touch.clientX;
+        const dy = lastTouchY - touch.clientY;
+
+        currentView?.onScroll?.(dx, dy);
+
+        lastTouchX = touch.clientX;
+        lastTouchY = touch.clientY;
+    }
+}, { passive: false });
+
+window.addEventListener('touchend', (_e) => {
+    lastTouchX = null;
+    lastTouchY = null;
+}, { passive: false });
+
+window.addEventListener('touchcancel', (_e) => {
+    lastTouchX = null;
+    lastTouchY = null;
 }, { passive: false });
 
 window.addEventListener('click', (e) => {
