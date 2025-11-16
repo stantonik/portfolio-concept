@@ -1,0 +1,9 @@
+{
+    "devCommand": "vite --port $PORT",
+    "rewrites": [
+        {
+            "source": "/(.*)",
+            "destination": "/"
+        }
+    ]
+}
