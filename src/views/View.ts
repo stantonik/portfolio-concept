@@ -5,22 +5,25 @@
  * Distributed under terms of the MIT license.
  */
 
-import { Scene } from "three";
-import type { AppContext } from "../AppContext";
+import { Raycaster, Scene } from "three";
+
+export type ViewState = "idle" | "loading" | "complete"
 
 export abstract class View {
-    protected ctx: AppContext;
     protected margin: { right: number, top: number, left: number, bottom: number};
 
     private width!: number;
     private height!: number;
     private layoutDirty: boolean;
+    
+    private _state: ViewState;
+    get state() { return this._state; }
 
     private _scene: Scene;
     get scene(): Scene { return this._scene };
 
-    constructor(ctx: AppContext) {
-        this.ctx = ctx;
+    constructor() {
+        this._state = "idle";
         this.margin = { left: 0, right: 0, top: 0, bottom: 0 };
         this._scene = new Scene();
         this.layoutDirty = true;
@@ -28,8 +31,10 @@ export abstract class View {
 
     async init(): Promise<void> {
         this.setup();
+        this._state = "loading";
         await this.loadAssets();
         this.onComplete();
+        this._state = "complete";
     }
 
     resize(width: number, height: number): void {
@@ -56,4 +61,7 @@ export abstract class View {
     protected abstract onComplete(): Promise<void>;
     protected abstract tick(dt: number): void;
     protected abstract updateLayout(width: number, height: number): void;
+
+    onMouseClick?(raycaster: Raycaster): void;
+    onMouseMove?(raycaster: Raycaster): void;
 }  

@@ -5,7 +5,7 @@
  * Distributed under terms of the MIT license.
  */
 
-import { InstancedBufferAttribute, Mesh, PlaneGeometry, ShaderMaterial } from "three";
+import { DoubleSide, InstancedBufferAttribute, Mesh, PlaneGeometry, ShaderMaterial } from "three";
 import type { BitmapFont } from "../core/BitmapFont";
 import glyphsVert from "../assets/shaders/glyphs.vertex.glsl?raw"
 import glyphsFrag from "../assets/shaders/glyphs.fragment.glsl?raw"
@@ -13,7 +13,7 @@ import { InstancedMesh } from "three";
 import { Utils } from "../Utils";
 
 export interface TextOptions {
-    fontSize: number;
+    fontSize?: number;
     width?: number;
     color?: number;
     font?: BitmapFont;
@@ -22,50 +22,55 @@ export interface TextOptions {
 export class Text {
     static defaultFont: BitmapFont;
 
-    readonly mesh: Mesh;
+    private _mesh: Mesh;
+    get mesh() { return this._mesh; }
 
     private _color!: number;
     private _width!: number;
+    private _height!: number;
     private _fontSize: number;
+    private _lastLineWidth: number;
+    private material: ShaderMaterial;
 
     private _text: string;
     private font: BitmapFont;
     private vColor!: { r: number, g: number, b: number };
     private limitedWidth: boolean;
 
-    constructor(text: string, options: TextOptions) {
+    constructor(text: string, options?: TextOptions) {
         this._text = text;
-        this._color = options.color ?? 0xffffff;
+        this._color = options?.color ?? 0xffffff;
         this.vColor = Utils.intToRGBf(this._color);
-        this._fontSize = options.fontSize ?? 12;
-        this.font = options.font ?? Text.defaultFont;
+        this._fontSize = options?.fontSize ?? 12;
+        this._lastLineWidth = 0;
+        this.font = options?.font ?? Text.defaultFont;
         if (!this.font) throw new Error("Text instancied with no font");
-        if (options.width) this._width = options.width;
-        this.limitedWidth = !!options.width;
+        if (options?.width) this._width = options?.width;
+        this.limitedWidth = !!options?.width;
 
-        const material = new ShaderMaterial({
+        this.material = new ShaderMaterial({
             uniforms: {
                 map: { value: this.font.texture },
             },
             vertexShader: glyphsVert,
             fragmentShader: glyphsFrag,
-            transparent: true
+            transparent: true,
+            side: DoubleSide,
         });
 
         const charCount = text.replace(/\n/g, '').length;
-        this.mesh = new InstancedMesh(this.getGeometry(charCount), material, charCount);
+        this._mesh = new InstancedMesh(this.getGeometry(charCount), this.material, charCount);
         this.refresh();
-
-        this.mesh.scale.set(this._fontSize, this._fontSize, 1);
     }
 
     refresh(): void {
-        this.mesh.scale.set(1, 1, 1);
-        const offsets = this.mesh.geometry.getAttribute("instanceOffset") as InstancedBufferAttribute;
-        const scales = this.mesh.geometry.getAttribute("instanceScale") as InstancedBufferAttribute;
-        const uvOffsets = this.mesh.geometry.getAttribute("instanceUvOffset") as InstancedBufferAttribute;
-        const uvScales = this.mesh.geometry.getAttribute("instanceUvScale") as InstancedBufferAttribute;
-        const colors = this.mesh.geometry.getAttribute("instanceColor") as InstancedBufferAttribute;
+        this._height = 0;
+        this._mesh.scale.set(1, 1, 1);
+        const offsets = this._mesh.geometry.getAttribute("instanceOffset") as InstancedBufferAttribute;
+        const scales = this._mesh.geometry.getAttribute("instanceScale") as InstancedBufferAttribute;
+        const uvOffsets = this._mesh.geometry.getAttribute("instanceUvOffset") as InstancedBufferAttribute;
+        const uvScales = this._mesh.geometry.getAttribute("instanceUvScale") as InstancedBufferAttribute;
+        const colors = this._mesh.geometry.getAttribute("instanceColor") as InstancedBufferAttribute;
 
         let cursorX = 0;
         let cursorY = 0;
@@ -73,13 +78,16 @@ export class Text {
         let currentLineWidth = 0;
         let i = 0;
         for (const char of this._text) {
-            const glyph = this.font.descriptor.chars[char.charCodeAt(0)];
-            const glyphWidthLocal = this._fontSize * glyph?.width / glyph?.height;
+            const glyph = this.font.descriptor.chars[char.charCodeAt(0)] 
+                ?? this.font.descriptor.chars['?'.charCodeAt(0)];
+            const glyphWidthLocal = this._fontSize * glyph.width / glyph.height;
 
             if (char === '\n' || (this.limitedWidth
                 && currentLineWidth + glyphWidthLocal > this._width)) {
                 cursorX = 0;
                 cursorY++;
+                this._height += this.fontSize;
+                this._lastLineWidth = currentLineWidth;
                 if (currentLineWidth > lineWidthMax) lineWidthMax = currentLineWidth;
                 currentLineWidth = 0;
                 if (char === '\n') continue;
@@ -112,16 +120,31 @@ export class Text {
             i++;
             currentLineWidth += glyphWidthLocal;
         }
-        this._width = lineWidthMax;
-        this.mesh.scale.set(this._fontSize, this._fontSize, 1);
+        if (!this.limitedWidth) this._width = lineWidthMax;
+
+        this._mesh.geometry.attributes.instanceOffset.needsUpdate = true;
+        this._mesh.geometry.attributes.instanceScale.needsUpdate = true;
+        this._mesh.geometry.attributes.instanceColor.needsUpdate = true;
+        this._mesh.geometry.attributes.instanceUvOffset.needsUpdate = true;
+        this._mesh.geometry.attributes.instanceUvScale.needsUpdate = true;
+        this._mesh.scale.set(this._fontSize, this._fontSize, 1);
+    }
+
+    // TODO: not efficient at all
+    async appendHumain(text: string, minDelay: number = 50, maxDelay: number = 200) {
+        for (const char of text) {
+            this.text += char;
+            const delay = Math.random() * (maxDelay - minDelay) + minDelay;
+            await Utils.sleep(delay);
+        }
     }
 
     dispose() {
-        this.mesh.geometry.dispose();
-        if (Array.isArray(this.mesh.material)) {
-            this.mesh.material.forEach(mat => mat.dispose());
+        this._mesh.geometry.dispose();
+        if (Array.isArray(this._mesh.material)) {
+            this._mesh.material.forEach(mat => mat.dispose());
         } else {
-            this.mesh.material.dispose();
+            this._mesh.material.dispose();
         }
     }
 
@@ -142,11 +165,6 @@ export class Text {
         geometry.setAttribute("instanceUvOffset", uvOffsets);
         geometry.setAttribute("instanceUvScale", uvScales);
 
-        geometry.attributes.instanceOffset.needsUpdate = true;
-        geometry.attributes.instanceColor.needsUpdate = true;
-        geometry.attributes.instanceUvOffset.needsUpdate = true;
-        geometry.attributes.instanceUvScale.needsUpdate = true;
-
         return geometry;
     }
 
@@ -154,12 +172,11 @@ export class Text {
     set text(value: string) {
         this._text = value
         const charCount = value.replace(/\n/g, '').length;
-        this.mesh.scale.set(1, 1, 1);
-        this.mesh.geometry?.dispose();
-        this.mesh.geometry = this.getGeometry(charCount);
-        this.mesh.count = charCount;
+        this._mesh.scale.set(1, 1, 1);
+        this._mesh.geometry?.dispose();
+        this._mesh.geometry = this.getGeometry(charCount);
+        this._mesh.count = charCount;
         this.refresh();
-        this.mesh.scale.set(this._fontSize, this._fontSize, 1);
     }
 
     get color() { return this._color; }
@@ -177,6 +194,8 @@ export class Text {
     get fontSize() { return this._fontSize; }
     set fontSize(value: number) {
         this._fontSize = value;
-        this.mesh.scale.set(this.fontSize, this.fontSize, 1);
     }
+
+    get height() { return this._height; }
+    get lastLineWidth() { return this._lastLineWidth; }
 }  

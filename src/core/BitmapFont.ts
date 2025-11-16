@@ -69,7 +69,6 @@ export class BitmapFont {
         texture.magFilter = NearestFilter;
         texture.minFilter = LinearMipmapLinearFilter;
         texture.generateMipmaps = true;
-        texture.needsUpdate = true;
 
         let fontDescriptor: FontDescriptor;
         if (xmlFontDescriptorRaw) {
