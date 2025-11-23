@@ -26,7 +26,7 @@ const raycaster = new Raycaster();
 const mouse = new Vector2();
 
 const composer = new EffectComposer(renderer);
-const bloomPassConfig = { strength: 0.8, radius: 0.9, threshold: 0.3 };
+const bloomPassConfig = { strength: 0.3, radius: 0.5, threshold: 0.55 };
 const bloomPass: UnrealBloomPass = new UnrealBloomPass(new Vector2(width, height),
     bloomPassConfig.strength, bloomPassConfig.radius, bloomPassConfig.threshold);
 
@@ -58,7 +58,7 @@ const onInit = (): void => {
     document.getElementById("app")!.appendChild(renderer.domElement);
 
     composer.addPass(renderPass);
-    // composer.addPass(bloomPass);
+    composer.addPass(bloomPass);
     composer.addPass(postShaderPass);
 
     camera.position.set(0, 0, camera.far / 2);
@@ -101,7 +101,7 @@ renderer.setAnimationLoop((time: number): void => {
     const delta = clock.getDelta();
 
     postShaderPass.uniforms.time.value = time * 0.001;
-    bloomPass.strength = bloomPassConfig.strength + Math.sin(time * 10.0) * 0.1;
+    bloomPass.strength = bloomPassConfig.strength + Math.sin(time * 100.0) * 0.1;
     bloomPass.radius = bloomPassConfig.radius + Math.sin(time * 10.0) * 0.2;
 
     currentView?.update(delta);
@@ -158,24 +158,38 @@ window.addEventListener('touchcancel', (_e) => {
     lastTouchY = null;
 }, { passive: false });
 
-window.addEventListener('click', (e) => {
-    if (!currentView) return;
-
+const updateMousePosition= (e: MouseEvent | Touch): {x: number, y: number} => {
     const rect = renderer.domElement.getBoundingClientRect();
     mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    const x = mouse.x;
+    const y = mouse.y;
+    return { x, y };
+}
+
+window.addEventListener('mousedown', (e) => {
+    if (!currentView) return;
+
+    const {x, y} = updateMousePosition(e);
 
     raycaster.setFromCamera(mouse, camera);
-    currentView?.onMouseClick?.(raycaster);
+    currentView?.onMouseDown?.(x, y, raycaster);
+});
+
+window.addEventListener('mouseup', (e) => {
+    if (!currentView) return;
+
+    const {x, y} = updateMousePosition(e);
+
+    raycaster.setFromCamera(mouse, camera);
+    currentView?.onMouseUp?.(x, y, raycaster);
 });
 
 window.addEventListener('mousemove', (e) => {
     if (!currentView) return;
 
-    const rect = renderer.domElement.getBoundingClientRect();
-    mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    const {x, y} = updateMousePosition(e);
 
     raycaster.setFromCamera(mouse, camera);
-    currentView?.onMouseMove?.(raycaster);
+    currentView?.onMouseMove?.(x, y, raycaster);
 });

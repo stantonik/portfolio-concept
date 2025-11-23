@@ -5,29 +5,35 @@
  * Distributed under terms of the MIT license.
  */
 
-import { BoxGeometry, CanvasTexture, Color, LinearFilter, Mesh, MeshBasicMaterial, PlaneGeometry } from "three";
+import { CanvasTexture, Color, LinearFilter, Mesh, MeshBasicMaterial, PlaneGeometry, Raycaster } from "three";
 import { View } from "./View";
 import { Text } from "../components/Text";
 import { Utils } from "../Utils";
-
-import MarkdownIt from 'markdown-it';
-import matter from 'gray-matter';
 import { Window } from "../components/Window";
 
+import MarkdownIt from 'markdown-it';
+import markdownItContainer from "markdown-it-container"
+import matter from 'front-matter';
+
+type ContainerType = "inline" | "gallery" | "";
+
 export default class Project extends View {
-    private cube!: Mesh;
+    // private cube!: Mesh;
     private text!: Text;
     private vimbar!: Mesh;
 
     private imageMaxHeight!: number;
     private imageMargin!: number;
-    private images: Window[] = [];
+    private containerMedias: { type: ContainerType, medias: Window[] }[] = [];
+    private medias: Window[] = [];
     private bottom!: number;
 
     private markdownTokens: any;
     private markdownData: any;
 
     private keyName!: string;
+
+    private dragMesh!: Mesh | null;
 
     setup() {
         const params = new URLSearchParams(window.location.search);
@@ -39,10 +45,10 @@ export default class Project extends View {
         this.bottom = 0;
         this.margin.bottom = 100;
 
-        this.cube = new Mesh(new BoxGeometry(), new MeshBasicMaterial({ wireframe: true }));
-        this.world.add(this.cube);
+        // this.cube = new Mesh(new BoxGeometry(), new MeshBasicMaterial({ wireframe: true }));
+        // this.world.add(this.cube);
 
-        this.text = new Text(`Project: ${this.keyName}\n`, { wordWrap: true });
+        this.text = new Text(`Project: ${this.keyName}\nLoading...\n`, { wordWrap: true });
         this.world.add(this.text.mesh);
     }
 
@@ -58,44 +64,71 @@ export default class Project extends View {
             throw new Error(`Asset not found: ${url}`);
         }
         const raw = await res.text();
-        const { content, data } = matter(raw) as any;
+        const { body, attributes } = matter(raw);
 
         const md = MarkdownIt();
-        this.markdownTokens = md.parse(content, {});
-        this.markdownData = data;
+        md.use(markdownItContainer, 'inline');
+        md.use(markdownItContainer, 'gallery');
+
+        this.markdownTokens = md.parse(body, {});
+        this.markdownData = attributes;
+
+        console.log(this.markdownTokens);
 
         for (let i = 0; i < this.markdownTokens.length; ++i) {
             const token = this.markdownTokens[i];
-            if (token.type === 'paragraph_open') {
+
+            if (token.type.startsWith("container_") && token.type.endsWith("_open")) {
+                const containerFlag = token.info.trim();
+                const medias: Window[] = [];
+
+                const closeType = `container_${containerFlag}_close`;
+
+                let countInline = 0;
+
+                // Scan until matching close token
+                i++;
+                let searchedToken = this.markdownTokens[i];
+
+                while (searchedToken && searchedToken.type !== closeType) {
+                    if (searchedToken.type === "inline" && searchedToken.children) {
+                        countInline++;
+                        for (const child of searchedToken.children) {
+                            if (searchedToken.children.length == 1
+                                && child.type === "text") {
+                                // const text = searchedToken.content;
+                            } else if (child.type === "image") {
+                                const url = child.attrGet('src') ?? "";
+                                const fullUrl = url.startsWith("http") ? url : Utils.getAssetUrl(`${projectDir}/${url}`);
+                                const image = await Window.create({ src: fullUrl, title: url })
+                                medias.push(image);
+                                this.medias.push(image);
+                                this.world.add(image.mesh);
+                            }
+                        }
+                    }
+                    i++;
+                    searchedToken = this.markdownTokens[i];
+                }
+
+                this.containerMedias.push({ type: containerFlag, medias: medias });
+            }
+            else if (token.type === 'paragraph_open') {
                 const inlineToken = this.markdownTokens[i + 1];
                 if (inlineToken.type === 'inline' && inlineToken.children) {
                     for (const child of inlineToken.children) {
-                        if (inlineToken.children.length == 1
-                            && child.type === "text") {
-                            const text = inlineToken.content;
-
-                            this.text.text += `${text}\n`;
-                        } else if (child.type === "image") {
+                        if (child.type === "image") {
                             const url = child.attrGet('src') ?? "";
                             const fullUrl = url.startsWith("http") ? url : Utils.getAssetUrl(`${projectDir}/${url}`);
                             const image = await Window.create({ src: fullUrl, title: url })
-                            const imgAspect = image.width / image.height;
-                            if (this.imageMaxHeight * imgAspect > this.lastWidth - this.margin.left - this.margin.right) {
-                                image.width = this.lastWidth - this.margin.left - this.margin.right;
-                            } else {
-                                image.height = this.imageMaxHeight;
-                            }
-                            const xOffset = (Math.random() - 0.5) * this.lastWidth / 3;
-                            const yOffset = 0;
-                            image.mesh.position.set((this.lastWidth - image.width + xOffset) / 2, this.text.mesh.position.y + this.text.height + this.imageMargin + yOffset, 1);
-                            this.images.push(image);
-                            this.text.text += '\n'.repeat(Math.ceil((image.height + this.imageMargin * 2) / this.text.fontSize));
+                            // this.containerMedias.push({ type: '', medias: [image] });
+                            this.medias.push(image);
                             this.world.add(image.mesh);
                         }
                     }
+                    i++; // skip the inline token (already processed)
+                    // **No need to process paragraph_close**
                 }
-                i++; // skip the inline token (already processed)
-                // **No need to process paragraph_close**
             }
         }
 
@@ -103,8 +136,8 @@ export default class Project extends View {
     }
 
     private updateMarkdownLayout(): void {
-        this.text.text = "Project: sstc\n";
-        let imageIndex = 0;
+        let containerIndex = 0;
+        this.text.text = `Project: ${this.keyName}\n`;
         for (let i = 0; i < this.markdownTokens.length; ++i) {
             const token = this.markdownTokens[i];
             if (token.type === 'paragraph_open') {
@@ -116,24 +149,36 @@ export default class Project extends View {
                             const text = inlineToken.content;
 
                             this.text.text += `${text}\n`;
-                        } else if (child.type === "image") {
-                            const image = this.images[imageIndex];
-                            const imgAspect = image.width / image.height;
-                            if (this.imageMaxHeight * imgAspect > this.lastWidth - this.margin.left - this.margin.right) {
-                                image.width = this.lastWidth - this.margin.left - this.margin.right;
-                            } else {
-                                image.height = this.imageMaxHeight;
-                            }
-                            const xOffset = (Math.random() - 0.5) * this.lastWidth / 3;
-                            const yOffset = 0;
-                            image.mesh.position.set((this.lastWidth - image.width + xOffset) / 2, this.text.mesh.position.y + this.text.height + this.imageMargin + yOffset, 1);
-                            this.text.text += '\n'.repeat(Math.ceil((image.height + this.imageMargin * 2) / this.text.fontSize));
-                            imageIndex++;
                         }
                     }
                 }
                 i++; // skip the inline token (already processed)
                 // **No need to process paragraph_close**
+            } else if (token.type.startsWith("container_") && token.type.endsWith("_open")) {
+                const container = this.containerMedias[containerIndex++];
+                // const totalWidth = container.medias.reduce((sum, media) => sum + media.width, 0);
+
+                let containerMediaOffset = this.margin.left;
+                let totalHeight = this.imageMaxHeight;
+                for (const image of container.medias) {
+                    const imgAspect = image.width / image.height;
+                    if (this.imageMaxHeight * imgAspect > this.lastWidth - this.margin.left - this.margin.right) {
+                        image.width = this.lastWidth - this.margin.left - this.margin.right;
+                    } else {
+                        image.height = this.imageMaxHeight;
+                    }
+                    let xPos = (this.lastWidth - image.width) / 2;
+                    // let xPos = 0;
+                    let yPos = this.text.mesh.position.y + this.text.height + this.imageMargin;
+                    if (container.type === '') {
+                    } else {
+                        xPos = containerMediaOffset;
+                        containerMediaOffset += image.width + this.imageMargin;
+                    }
+                    image.mesh.position.set(xPos, yPos, 1);
+                }
+
+                this.text.text += '\n'.repeat(Math.ceil((totalHeight + this.imageMargin * 2) / this.text.fontSize));
             }
         }
     }
@@ -207,23 +252,49 @@ export default class Project extends View {
         return mesh;
     }
 
-    onScroll(dx: number, dy: number): void {
-        console.log(dx, dy);
+    onScroll(_dx: number, dy: number): void {
         const speed = 0.5;
 
         this.world.position.y -= dy * speed;
 
         if (this.world.position.y > 0) this.world.position.y = 0;
-        if (this.world.position.y < -this.bottom + this.lastHeight - this.margin.bottom) this.world.position.y = -this.bottom + this.lastHeight - this.margin.bottom;
+        else if (this.world.position.y < -this.bottom + this.lastHeight - this.margin.bottom) this.world.position.y = -this.bottom + this.lastHeight - this.margin.bottom;
+    }
+
+    private dragCursorDistanceX!: number;
+    private dragCursorDistanceY!: number;
+    onMouseDown(x: number, y: number, raycaster: Raycaster): void {
+        const intersects = raycaster.intersectObjects(this.medias.map(img => img.mesh));
+
+        if (intersects.length > 0) {
+            const img = intersects[0].object.userData.windowRef as Window;
+            this.dragMesh = img.mesh;
+            x = (x + 1) / 2 * this.lastWidth;
+            y = this.lastHeight - (y + 1) / 2 * this.lastHeight;
+            this.dragCursorDistanceX = x - img.mesh.position.x;
+            this.dragCursorDistanceY = y - img.mesh.position.y;
+        }
+    }
+
+    onMouseUp(_x: number, _y: number, _raycaster: Raycaster): void {
+        this.dragMesh = null;
+    }
+
+    onMouseMove(x: number, y: number, _: Raycaster): void {
+        if (this.dragMesh) {
+            x = (x + 1) / 2 * this.lastWidth;
+            y = this.lastHeight - (y + 1) / 2 * this.lastHeight;
+            this.dragMesh.position.x = x - this.dragCursorDistanceX;
+            this.dragMesh.position.y = y - this.dragCursorDistanceY;
+        }
     }
 
     async onComplete() {
-
     }
 
-    tick(dt: number) {
-        this.cube.rotation.x += 0.5 * dt;
-        this.cube.rotation.y += 0.2 * dt;
+    tick(_dt: number) {
+        // this.cube.rotation.x += 0.5 * dt;
+        // this.cube.rotation.y += 0.2 * dt;
     }
 
     updateLayout(width: number, height: number) {
@@ -235,10 +306,10 @@ export default class Project extends View {
         this.text.fontSize = this.text.width * 0.035;
         this.text.refresh();
 
-        this.cube.position.set(width / 2, height / 2, 0);
-        this.cube.scale.set(width * 0.1, width * 0.1, width * 0.1);
+        // this.cube.position.set(width / 2, height / 2, 0);
+        // this.cube.scale.set(width * 0.1, width * 0.1, width * 0.1);
 
-        if (this.images.length > 0) this.updateMarkdownLayout();
+        if (this.medias.length > 0) this.updateMarkdownLayout();
         this.bottom = this.text.mesh.position.y + this.text.height;
 
         if (this.vimbar) {
