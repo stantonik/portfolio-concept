@@ -86,8 +86,9 @@ export class Text {
             return width;
         }
 
-        let words = this._text.split(/(\s+)/);
+        const words = this._text.split(/\s+/).filter(Boolean);
         let wordIndex = 0;
+        let lastCharWasInWord = true;
 
         let cursorX = 0;
         let cursorY = 0;
@@ -100,31 +101,49 @@ export class Text {
                 ?? this.font.descriptor.chars['?'.charCodeAt(0)];
             const glyphWidthLocal = this._fontSize * glyph.width / glyph.height;
 
-            if (char === '\n' || (this.limitedWidth
-                && currentLineWidth + glyphWidthLocal > this._width)) {
+            // if (char === '\n' || (this.limitedWidth
+            //     && currentLineWidth + glyphWidthLocal > this._width)) {
+            //     cursorX = 0;
+            //     cursorY++;
+            //     this._height += this.fontSize;
+            //     this._lastLineWidth = currentLineWidth;
+            //     if (currentLineWidth > lineWidthMax) lineWidthMax = currentLineWidth;
+            //     currentLineWidth = 0;
+            //     if (char === '\n') {
+            //         wordIndex++;
+            //         continue;
+            //     }
+            // }
+            if (char === '\n') {
                 cursorX = 0;
                 cursorY++;
+                if (lastCharWasInWord) {
+lastCharWasInWord = false;
+                wordIndex++;
+                }
                 this._height += this.fontSize;
                 this._lastLineWidth = currentLineWidth;
                 if (currentLineWidth > lineWidthMax) lineWidthMax = currentLineWidth;
                 currentLineWidth = 0;
-                if (char === '\n') continue;
+                continue;
             }
 
-            // Handle spaces: decide if next word fits
-            // if (char === ' ' && this.wordWrap) {
-            //     wordIndex++;
-            //     const nextWord = words[wordIndex];
-            //     const nextWordWidth = calculateWordWidth(nextWord) * this._fontSize / glyph.height;
+            lastCharWasInWord = true;
 
-            //     if (this.limitedWidth && currentLineWidth + nextWordWidth > this._width) {
-            //         cursorX = 0;
-            //         cursorY++;
-            //         this._height += this._fontSize;
-            //         currentLineWidth = 0;
-            //         continue;
-            //     }
-            // }
+            // Handle spaces: decide if next word fits
+            if (char === ' ' && this.wordWrap) {
+                wordIndex++;
+                const nextWord = words[wordIndex];
+                const nextWordWidth = calculateWordWidth(nextWord) * this._fontSize / glyph.height;
+
+                if (this.limitedWidth && currentLineWidth + nextWordWidth + glyphWidthLocal > this._width) {
+                    cursorX = 0;
+                    cursorY++;
+                    this._height += this._fontSize;
+                    currentLineWidth = 0;
+                    continue;
+                }
+            }
 
             // UVs
             uvOffsets.setXY(currentCharCount,
