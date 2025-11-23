@@ -75,7 +75,7 @@ export default class Home extends View {
         this.requestLayout();
     }
 
-    onMouseClick(raycaster: Raycaster): void {
+    onMouseDown(_x: number, _y: number, raycaster: Raycaster): void {
         this.links.forEach((link) => {
             if (link.check(raycaster)) {
                 document.body.style.cursor = "default";
@@ -84,7 +84,7 @@ export default class Home extends View {
         });
     }
 
-    onMouseMove(raycaster: Raycaster): void {
+    onMouseMove(_x: number, _y: number, raycaster: Raycaster): void {
         for (const link of this.links) {
             if (link.check(raycaster)) {
                 document.body.style.cursor = "pointer";

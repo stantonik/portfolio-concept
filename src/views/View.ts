@@ -74,7 +74,8 @@ export abstract class View {
     protected abstract tick(dt: number): void;
     protected abstract updateLayout(width: number, height: number): void;
 
-    onMouseClick?(raycaster: Raycaster): void;
-    onMouseMove?(raycaster: Raycaster): void;
+    onMouseUp?(x: number, y: number, raycaster: Raycaster): void;
+    onMouseDown?(x: number, y: number, raycaster: Raycaster): void;
+    onMouseMove?(x: number, y: number, raycaster: Raycaster): void;
     onScroll?(dx: number, dy: number): void;
 }  
